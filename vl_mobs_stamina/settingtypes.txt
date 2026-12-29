@@ -1,0 +1,23 @@
+# Speed multiplier while a monster sprints (1.6 = 60% faster than its normal run speed).
+vl_mobs_stamina_sprint_multiplier (Sprint speed multiplier) float 1.6 1.0 5.0
+
+# Speed multiplier while a monster is winded (0.6 = 40% slower than its normal run speed).
+vl_mobs_stamina_winded_multiplier (Winded speed multiplier) float 0.6 0.1 1.0
+
+# Stamina points lost per second while sprinting (pool size is 100).
+vl_mobs_stamina_drain_rate (Stamina drain rate) float 12.0 0.1 100.0
+
+# Stamina points regained per second while not sprinting (pool size is 100).
+vl_mobs_stamina_regen_rate (Stamina regen rate) float 7.0 0.1 100.0
+
+# Stamina a winded monster must recover before it can sprint again.
+vl_mobs_stamina_recover_threshold (Recovery threshold) float 50.0 1.0 100.0
+
+# Stamina a monster needs before it starts a sprint.
+vl_mobs_stamina_sprint_threshold (Sprint start threshold) float 25.0 0.0 100.0
+
+# Shortest time in seconds a monster stays sprinting, or stays at normal speed after a sprint.
+vl_mobs_stamina_min_state_time (Minimum state time) float 1.5 0.0 30.0
+
+# Random per-monster variation of the multipliers and rates (0.1 = plus or minus 10%).
+vl_mobs_stamina_variation (Per-monster variation) float 0.1 0.0 0.5
