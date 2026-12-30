@@ -846,7 +846,16 @@ local function advance_path(self, pos)
 	local reach_wp = half > 0.5 and 0.55 or 0.45
 	while self.pf_index <= #path do
 		local wp = path[self.pf_index]
-		if horiz_dist(pos, wp) < reach_wp and abs(feet - wp.stand_y) < 0.7 then
+		local next_wp = path[self.pf_index + 1]
+		local near = horiz_dist(pos, wp) < reach_wp
+			and (abs(feet - wp.stand_y) < 0.7 or feet > wp.stand_y + 0.35)
+		-- Skip a waypoint the mob has already gone past. Keep a climb
+		-- waypoint until the feet are at least at that step.
+		local passed = next_wp
+			and horiz_dist(pos, wp) < 1.6
+			and feet + 0.15 >= (wp.stand_y or feet)
+			and horiz_dist(pos, next_wp) + 0.05 < horiz_dist(pos, wp)
+		if near or passed then
 			self.pf_index = self.pf_index + 1
 		else
 			break

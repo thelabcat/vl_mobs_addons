@@ -10,9 +10,9 @@ DISPLAY_NUM=:93
 PLAYER=tester
 GAME_URL=https://cdn.content.luanti.org/uploads/3e11bd7181.zip
 
-DEFAULT_CASES="wall stairs far_stairs door_dir0 door_dir1 door_dir2 door_dir3 door_iron door_disabled follow stamina health health_reload together smoke slime_hole slime_stairs sight_glass sight_sill"
+DEFAULT_CASES="wall stairs far_stairs door_dir0 door_dir1 door_dir2 door_dir3 door_iron door_disabled follow stamina health health_reload together smoke slime_hole slime_stairs sight_glass sight_sill terrain_open terrain_ledge terrain_day"
 QUICK_CASES="wall stairs door_dir1 stamina health slime_hole sight_glass"
-STOCK_CASES="stock_wall stock_stairs stock_far_stairs stock_sight"
+STOCK_CASES="stock_wall stock_stairs stock_far_stairs stock_sight stock_terrain_open stock_terrain_ledge"
 
 export PATH="/usr/games:/usr/local/games:$PATH"
 
@@ -162,6 +162,8 @@ addons_for() {
     health|health_reload) echo health ;;
     together|smoke) echo addons ;;
     sight_glass|sight_sill) echo sight ;;
+    terrain_open|terrain_day|terrain_ledge) echo addons ;;
+    stock_terrain_open|stock_terrain_ledge) echo stock ;;
     *) echo path ;;
   esac
 }
@@ -349,7 +351,7 @@ run_health_reload() {
 
 for scenario in $CASES; do
   case "$scenario" in
-    wall|stairs|far_stairs|door_dir0|door_dir1|door_dir2|door_dir3|door_iron|door_disabled|follow|stamina|health|health_reload|together|smoke|slime_hole|slime_stairs|sight_glass|sight_sill|stock_wall|stock_stairs|stock_far_stairs|stock_sight)
+    wall|stairs|far_stairs|door_dir0|door_dir1|door_dir2|door_dir3|door_iron|door_disabled|follow|stamina|health|health_reload|together|smoke|slime_hole|slime_stairs|sight_glass|sight_sill|terrain_open|terrain_day|terrain_ledge|stock_terrain_open|stock_terrain_ledge|stock_wall|stock_stairs|stock_far_stairs|stock_sight)
       ;;
     *)
       echo "unknown case: $scenario" >&2

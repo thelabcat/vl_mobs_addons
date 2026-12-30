@@ -49,6 +49,10 @@ local saw_winded = false
 local saw_attack = false
 local went_around = false
 local max_x = -99
+local last_yaw = nil
+local reversals = 0
+local stuck_time = 0
+local last_pos = nil
 local max_speed = 0
 local min_chase_speed = 99
 
@@ -187,6 +191,52 @@ local function is_door_case()
 		or scenario == "door_dir2" or scenario == "door_dir3"
 end
 
+local function build_terrain_open()
+	local x, z, y
+	for x = -2, 14 do
+		for z = -4, 4 do
+			core.set_node({x = x, y = 0, z = z}, {name = "mcl_core:dirt_with_grass"})
+			if ((x + z) % 2) == 0 then
+				core.set_node({x = x, y = 1, z = z}, {name = "mcl_flowers:tallgrass"})
+			elseif ((x + z) % 3) == 0 then
+				core.set_node({x = x, y = 1, z = z}, {name = "mcl_flowers:dandelion"})
+			end
+		end
+	end
+	-- One-block rises and a snow patch, plus a leaf canopy the search can climb.
+	for z = -1, 1 do
+		core.set_node({x = 5, y = 1, z = z}, {name = "mcl_core:dirt_with_grass"})
+		core.set_node({x = 6, y = 1, z = z}, {name = "mcl_core:dirt_with_grass"})
+		core.set_node({x = 6, y = 2, z = z}, {name = "mcl_core:dirt_with_grass"})
+	end
+	for z = -2, 2 do
+		core.set_node({x = 8, y = 1, z = z}, {name = "mcl_core:snow"})
+	end
+	core.set_node({x = 3, y = 1, z = 3}, {name = "mcl_core:tree"})
+	core.set_node({x = 3, y = 2, z = 3}, {name = "mcl_core:tree"})
+	core.set_node({x = 3, y = 3, z = 3}, {name = "mcl_core:tree"})
+	for x = 2, 4 do
+		for z = 2, 4 do
+			core.set_node({x = x, y = 4, z = z}, {name = "mcl_core:leaves"})
+		end
+	end
+end
+
+local function build_terrain_ledge()
+	build_terrain_open()
+	local i, y, z
+	for i = 1, 3 do
+		for y = 1, i do
+			for z = -1, 1 do
+				core.set_node({x = 9 + i, y = y, z = z}, {name = "mcl_core:stone"})
+			end
+		end
+	end
+	for z = -1, 1 do
+		core.set_node({x = 13, y = 3, z = z}, {name = "mcl_core:stone"})
+	end
+end
+
 local function build_map()
 	if built then return end
 	built = true
@@ -216,6 +266,10 @@ local function build_map()
 		build_glass_wall()
 	elseif scenario == "sight_sill" then
 		build_sill()
+	elseif scenario == "terrain_open" or scenario == "terrain_day" or scenario == "stock_terrain_open" then
+		build_terrain_open()
+	elseif scenario == "terrain_ledge" or scenario == "stock_terrain_ledge" then
+		build_terrain_ledge()
 	elseif is_door_case() then
 		build_door_room()
 		if scenario == "door_iron" then
@@ -232,6 +286,12 @@ local function player_hold_pos()
 	end
 	if scenario == "sight_sill" then
 		return {x = 6, y = 1.1, z = 0}
+	end
+	if scenario == "terrain_ledge" or scenario == "stock_terrain_ledge" then
+		return {x = 13, y = 4.1, z = 0}
+	end
+	if scenario == "terrain_open" or scenario == "terrain_day" or scenario == "stock_terrain_open" then
+		return {x = 12, y = 1.1, z = 0}
 	end
 	if scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		return {x = 0, y = 5.1, z = 0}
@@ -259,6 +319,10 @@ local function spawn_pos()
 	end
 	if scenario == "sight_sill" then
 		return {x = 2.2, y = 1.1, z = 0}
+	end
+	if scenario == "terrain_open" or scenario == "terrain_day" or scenario == "terrain_ledge"
+	or scenario == "stock_terrain_open" or scenario == "stock_terrain_ledge" then
+		return {x = 0, y = 1.1, z = 0}
 	end
 	return {x = 0, y = 1.1, z = 0}
 end
@@ -303,7 +367,11 @@ end)
 core.register_globalstep(function(dtime)
 	if join_time == nil or finished then return end
 	join_time = join_time + dtime
-	core.set_timeofday(0)
+	if scenario == "terrain_day" then
+		core.set_timeofday(0.5)
+	else
+		core.set_timeofday(0)
+	end
 	local player = core.get_player_by_name(PLAYER)
 	if not player then return end
 	if scenario ~= "sight_glass" and scenario ~= "sight_sill" and scenario ~= "stock_sight" then
@@ -541,6 +609,35 @@ core.register_globalstep(function(dtime)
 			finish(false, "glass attack=" .. tostring(saw_attack)
 				.. " state=" .. tostring(ent.state)
 				.. " x=" .. string.format("%.2f", pos.x))
+		end
+		return
+	end
+
+	if scenario == "terrain_open" or scenario == "terrain_day" or scenario == "terrain_ledge"
+	or scenario == "stock_terrain_open" or scenario == "stock_terrain_ledge" then
+		local yaw = mob_obj:get_yaw() or 0
+		if last_yaw then
+			local dy = (yaw - last_yaw + math.pi) % (2 * math.pi) - math.pi
+			if math.abs(dy) > 2.0 then reversals = reversals + 1 end
+		end
+		last_yaw = yaw
+		if last_pos then
+			local moved = math.abs(pos.x - last_pos.x) + math.abs(pos.z - last_pos.z)
+			if moved / math.max(dtime, 0.001) < 0.35 then
+				stuck_time = stuck_time + dtime
+			end
+		end
+		last_pos = {x = pos.x, z = pos.z}
+		local ledge = scenario == "terrain_ledge" or scenario == "stock_terrain_ledge"
+		local ok = horiz(pos, hold) <= 2.6 and (not ledge or pos.y >= hold.y - 1.0)
+		if ok then
+			finish(true, string.format("reached t=%.1f stuck=%.1f rev=%d y=%.2f",
+				join_time, stuck_time, reversals, pos.y))
+			return
+		end
+		if join_time > 22 then
+			finish(false, string.format("ended x=%.2f y=%.2f stuck=%.1f rev=%d path=%s hp=%s",
+				pos.x, pos.y, stuck_time, reversals, tostring(ent.pathfinding_state), tostring(ent.health)))
 		end
 		return
 	end
