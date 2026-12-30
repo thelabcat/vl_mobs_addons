@@ -46,6 +46,9 @@ local join_time = nil
 local mob_obj = nil
 local saw_sprint = false
 local saw_winded = false
+local saw_attack = false
+local went_around = false
+local max_x = -99
 local max_speed = 0
 local min_chase_speed = 99
 
@@ -90,6 +93,35 @@ local function build_stairs()
 	for z = -1, 1 do
 		set_stone(9, 4, z)
 		set_stone(10, 4, z)
+	end
+end
+
+local function build_slime_hole()
+	local z, y
+	for z = -4, 4 do
+		for y = 1, 3 do
+			if z ~= 0 then
+				set_stone(4, y, z)
+			end
+		end
+	end
+end
+
+local function build_glass_wall()
+	local z, y
+	for z = -8, 8 do
+		for y = 1, 3 do
+			core.set_node({x = 4, y = y, z = z}, {name = "mcl_core:glass"})
+		end
+	end
+end
+
+local function build_sill()
+	local z
+	for z = -8, 8 do
+		set_stone(4, 1, z)
+		core.set_node({x = 4, y = 2, z = z}, {name = "mcl_core:glass"})
+		core.set_node({x = 4, y = 3, z = z}, {name = "mcl_core:glass"})
 	end
 end
 
@@ -164,8 +196,26 @@ local function build_map()
 		build_wall()
 	elseif scenario == "stairs" or scenario == "stock_stairs" then
 		build_stairs()
+	elseif scenario == "slime_stairs" then
+		build_stairs()
+		local z, y, x
+		for z = -8, 8 do
+			if z < -1 or z > 1 then
+				for x = 5, 10 do
+					for y = 1, 4 do
+						set_stone(x, y, z)
+					end
+				end
+			end
+		end
 	elseif scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		build_far_stairs()
+	elseif scenario == "slime_hole" then
+		build_slime_hole()
+	elseif scenario == "sight_glass" or scenario == "stock_sight" then
+		build_glass_wall()
+	elseif scenario == "sight_sill" then
+		build_sill()
 	elseif is_door_case() then
 		build_door_room()
 		if scenario == "door_iron" then
@@ -177,8 +227,11 @@ local function build_map()
 end
 
 local function player_hold_pos()
-	if scenario == "stairs" or scenario == "stock_stairs" then
+	if scenario == "stairs" or scenario == "stock_stairs" or scenario == "slime_stairs" then
 		return {x = 10, y = 5.1, z = 0}
+	end
+	if scenario == "sight_sill" then
+		return {x = 6, y = 1.1, z = 0}
 	end
 	if scenario == "far_stairs" or scenario == "stock_far_stairs" then
 		return {x = 0, y = 5.1, z = 0}
@@ -201,8 +254,11 @@ local function spawn_pos()
 	if scenario == "far_stairs" then
 		return {x = 5.5, y = 1.1, z = 0}
 	end
-	if scenario == "stairs" or scenario == "stock_stairs" then
+	if scenario == "stairs" or scenario == "stock_stairs" or scenario == "slime_stairs" then
 		return {x = 2, y = 1.1, z = 0}
+	end
+	if scenario == "sight_sill" then
+		return {x = 2.2, y = 1.1, z = 0}
 	end
 	return {x = 0, y = 1.1, z = 0}
 end
@@ -250,7 +306,9 @@ core.register_globalstep(function(dtime)
 	core.set_timeofday(0)
 	local player = core.get_player_by_name(PLAYER)
 	if not player then return end
-	player:set_hp(20)
+	if scenario ~= "sight_glass" and scenario ~= "sight_sill" and scenario ~= "stock_sight" then
+		player:set_hp(20)
+	end
 	local hold = player_hold_pos()
 	player:set_pos(hold)
 
@@ -384,10 +442,16 @@ core.register_globalstep(function(dtime)
 	if not spawned and join_time > 1.2 then
 		spawned = true
 		build_map()
-		mob_obj = core.add_entity(spawn_pos(), ZOMBIE)
-		force_attack(mob_obj, player)
+		local mob_name = ZOMBIE
+		if scenario == "slime_hole" or scenario == "slime_stairs" then
+			mob_name = "mobs_mc:slime_small"
+		end
+		mob_obj = core.add_entity(spawn_pos(), mob_name)
+		if scenario ~= "sight_glass" and scenario ~= "sight_sill" and scenario ~= "stock_sight" then
+			force_attack(mob_obj, player)
+		end
 		if not mob_obj then
-			finish(false, "could not spawn zombie")
+			finish(false, "could not spawn " .. mob_name)
 		end
 	end
 
@@ -395,10 +459,11 @@ core.register_globalstep(function(dtime)
 	local ent = mob_obj:get_luaentity()
 	local pos = mob_obj:get_pos()
 	if not ent or not pos then
-		finish(false, "zombie disappeared")
+		finish(false, "mob disappeared")
 		return
 	end
-	if ent.state ~= "attack" then
+	if ent.state ~= "attack" and scenario ~= "sight_glass" and scenario ~= "sight_sill"
+	and scenario ~= "stock_sight" then
 		force_attack(mob_obj, player)
 	end
 
@@ -437,6 +502,75 @@ core.register_globalstep(function(dtime)
 			else
 				finish(false, "passed door=" .. door .. " x=" .. string.format("%.2f", pos.x))
 			end
+		end
+		return
+	end
+
+	if scenario == "sight_glass" or scenario == "sight_sill" or scenario == "stock_sight" then
+		if ent.state == "attack" then saw_attack = true end
+		local hp = player:get_hp()
+		if scenario == "stock_sight" then
+			if join_time > 8 then
+				if not saw_attack then
+					finish(true, "stock did not notice through glass")
+				else
+					finish(false, "stock noticed through glass")
+				end
+			end
+			return
+		end
+		if hp < 20 then
+			finish(false, "punched through barrier hp=" .. tostring(hp)
+				.. " x=" .. string.format("%.2f", pos.x))
+			return
+		end
+		if scenario == "sight_sill" then
+			if saw_attack and join_time > 8 then
+				finish(true, string.format("saw through sill, no punch x=%.2f", pos.x))
+			elseif join_time > 12 then
+				finish(false, "sill attack=" .. tostring(saw_attack)
+					.. " state=" .. tostring(ent.state))
+			end
+			return
+		end
+		if saw_attack and ent.state ~= "attack" and join_time > 16 then
+			finish(true, string.format("noticed then gave up t=%.1f", join_time))
+			return
+		end
+		if join_time > 24 then
+			finish(false, "glass attack=" .. tostring(saw_attack)
+				.. " state=" .. tostring(ent.state)
+				.. " x=" .. string.format("%.2f", pos.x))
+		end
+		return
+	end
+
+	if scenario == "slime_hole" then
+		if math.abs(pos.z) > 4.5 then went_around = true end
+		if pos.x > max_x then max_x = pos.x end
+		if pos.x > 3.6 and pos.x < 4.6 and math.abs(pos.z) < 1.1 then
+			finish(false, string.format("squeezed hole x=%.2f z=%.2f", pos.x, pos.z))
+			return
+		end
+		if went_around and max_x >= 5.2 then
+			finish(true, string.format("around hole t=%.1f x=%.2f z=%.2f", join_time, pos.x, pos.z))
+			return
+		end
+		if join_time > 28 then
+			finish(false, string.format("ended x=%.2f y=%.2f z=%.2f around=%s path=%s state=%s",
+				pos.x, pos.y, pos.z, tostring(went_around), tostring(ent.pathfinding_state), tostring(ent.state)))
+		end
+		return
+	end
+
+	if scenario == "slime_stairs" then
+		if pos.y >= 4.2 then
+			finish(true, string.format("climbed t=%.1f x=%.2f y=%.2f", join_time, pos.x, pos.y))
+			return
+		end
+		if join_time > 28 then
+			finish(false, string.format("ended x=%.2f y=%.2f z=%.2f path=%s state=%s",
+				pos.x, pos.y, pos.z, tostring(ent.pathfinding_state), tostring(ent.state)))
 		end
 		return
 	end

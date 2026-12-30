@@ -11,6 +11,7 @@ The repository is a Luanti modpack (`modpack.conf` at the root). Each companion 
 | [`vl_mobs_stamina`](vl_mobs_stamina/) | Gives monsters a stamina pool so they can sprint while chasing a player and slow down when winded. |
 | [`vl_mobs_health`](vl_mobs_health/) | Lets an admin set monster health per species for one world, and spawn a single monster with chosen health. |
 | [`vl_mobs_pathfinding`](vl_mobs_pathfinding/) | Lets ground mobs walk around walls and climb stairs or ledges while attacking or following. Monsters and NPCs can open unlocked doors; animals cannot. |
+| [`vl_mobs_sight`](vl_mobs_sight/) | Lets mobs see through glass, panes, bars, and fences. Attacks still need a physically clear line, so a mob cannot punch or explode through a window. |
 
 ## Install
 
@@ -26,7 +27,7 @@ To install just one add-on, copy that add-on's folder into your world's `worldmo
 
 ## Testing
 
-[`.tests/voxelibre/`](https://github.com/thelabcat/vl_mobs_addons/tree/master/.tests/voxelibre/) runs live VoxeLibre checks for pathfinding, doors, stamina, and health. It uses `upstream/mineclone2` when that folder is already present, otherwise it downloads VoxeLibre 0.92.4.
+[`.tests/voxelibre/`](https://github.com/thelabcat/vl_mobs_addons/tree/master/.tests/voxelibre/) runs live VoxeLibre checks for pathfinding, doors, stamina, health, and sight. It uses `upstream/mineclone2` when that folder is already present, otherwise it downloads VoxeLibre 0.92.4.
 
 ## License
 

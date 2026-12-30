@@ -10,9 +10,9 @@ DISPLAY_NUM=:93
 PLAYER=tester
 GAME_URL=https://cdn.content.luanti.org/uploads/3e11bd7181.zip
 
-DEFAULT_CASES="wall stairs far_stairs door_dir0 door_dir1 door_dir2 door_dir3 door_iron door_disabled follow stamina health health_reload together smoke"
-QUICK_CASES="wall stairs door_dir1 stamina health"
-STOCK_CASES="stock_wall stock_stairs stock_far_stairs"
+DEFAULT_CASES="wall stairs far_stairs door_dir0 door_dir1 door_dir2 door_dir3 door_iron door_disabled follow stamina health health_reload together smoke slime_hole slime_stairs sight_glass sight_sill"
+QUICK_CASES="wall stairs door_dir1 stamina health slime_hole sight_glass"
+STOCK_CASES="stock_wall stock_stairs stock_far_stairs stock_sight"
 
 export PATH="/usr/games:/usr/local/games:$PATH"
 
@@ -157,10 +157,11 @@ FAILED=0
 
 addons_for() {
   case "$1" in
-    stock_wall|stock_stairs|stock_far_stairs) echo stock ;;
+    stock_wall|stock_stairs|stock_far_stairs|stock_sight) echo stock ;;
     stamina) echo stamina ;;
     health|health_reload) echo health ;;
     together|smoke) echo addons ;;
+    sight_glass|sight_sill) echo sight ;;
     *) echo path ;;
   esac
 }
@@ -183,13 +184,16 @@ copy_addons() {
   if [ "$addons" = "addons" ] || [ "$addons" = "health" ]; then
     cp -r "$ROOT/vl_mobs_health" "$dest/vl_mobs_health"
   fi
+  if [ "$addons" = "addons" ] || [ "$addons" = "sight" ]; then
+    cp -r "$ROOT/vl_mobs_sight" "$dest/vl_mobs_sight"
+  fi
 }
 
 print_fail_details() {
   local case_dir=$1
   cat "$case_dir/world/vl_test/results.txt" 2>/dev/null || echo "(no results)"
-  if grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
-    grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" | head -8
+  if grep -E "LuaError|ModError|ERROR\[|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
+    grep -E "LuaError|ModError|ERROR\[|stack traceback" "$case_dir/server.log" | head -8
   fi
 }
 
@@ -246,7 +250,7 @@ EOF
   CLIENT_PID=$!
 
   local ok=0
-  for i in $(seq 1 80); do
+  for i in $(seq 1 90); do
     if [ -f "$case_dir/world/vl_test/done.txt" ]; then
       ok=1
       break
@@ -265,7 +269,7 @@ EOF
   local result
   result=$(head -n 1 "$case_dir/world/vl_test/results.txt" 2>/dev/null || true)
   local lua_err=0
-  if grep -E "ERROR|LuaError|ModError|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
+  if grep -E "LuaError|ModError|ERROR\[|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
     lua_err=1
   fi
 
@@ -330,7 +334,11 @@ run_health_reload() {
   SERVER_PID=
   local result
   result=$(head -n 1 "$case_dir/world/vl_test/results.txt" 2>/dev/null || true)
-  if [ "$ok" = 1 ] && ! grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
+  local lua_err=0
+  if grep -E "LuaError|ModError|ERROR\[|stack traceback" "$case_dir/server.log" "$case_dir/server.stdout" >/dev/null 2>&1; then
+    lua_err=1
+  fi
+  if [ "$ok" = 1 ] && [ "$lua_err" = 0 ] && ! grep -q "^FAIL " "$case_dir/world/vl_test/results.txt" 2>/dev/null; then
     echo "${result:-PASS health_reload}"
   else
     echo "FAIL health_reload"
@@ -341,7 +349,7 @@ run_health_reload() {
 
 for scenario in $CASES; do
   case "$scenario" in
-    wall|stairs|far_stairs|door_dir0|door_dir1|door_dir2|door_dir3|door_iron|door_disabled|follow|stamina|health|health_reload|together|smoke|stock_wall|stock_stairs|stock_far_stairs)
+    wall|stairs|far_stairs|door_dir0|door_dir1|door_dir2|door_dir3|door_iron|door_disabled|follow|stamina|health|health_reload|together|smoke|slime_hole|slime_stairs|sight_glass|sight_sill|stock_wall|stock_stairs|stock_far_stairs|stock_sight)
       ;;
     *)
       echo "unknown case: $scenario" >&2

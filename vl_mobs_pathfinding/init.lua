@@ -361,6 +361,81 @@ local function mob_metrics(self)
 	return collisionbox(self)
 end
 
+-- True when collision sits flush on both sides of one horizontal axis.
+-- A 1.02-wide slime in a 1-wide hole then fails the fit. The 0.02 shrink
+-- in box_fits_at would otherwise treat that slime as 0.98 wide.
+local function box_squeezed_at(cache, wx, stand_y, wz, cb)
+	local minx = wx + cb[1]
+	local maxx = wx + cb[4]
+	local minz = wz + cb[3]
+	local maxz = wz + cb[6]
+	local miny = stand_y + 0.04
+	local maxy = stand_y + (cb[5] - cb[2]) - 0.04
+	local pad = 0.04
+	if aabb_blocked(cache, minx - pad, miny, minz, maxx, maxy, maxz)
+	and aabb_blocked(cache, minx, miny, minz, maxx + pad, maxy, maxz) then
+		return true
+	end
+	if aabb_blocked(cache, minx, miny, minz - pad, maxx, maxy, maxz)
+	and aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz + pad) then
+		return true
+	end
+	return false
+end
+
+-- True when the mob can stand here but a wall sits flush on one side.
+local function box_scrapes_at(cache, wx, stand_y, wz, cb)
+	local minx = wx + cb[1]
+	local maxx = wx + cb[4]
+	local minz = wz + cb[3]
+	local maxz = wz + cb[6]
+	local miny = stand_y + 0.04
+	local maxy = stand_y + (cb[5] - cb[2]) - 0.04
+	local pad = 0.04
+	if aabb_blocked(cache, minx - pad, miny, minz, maxx, maxy, maxz) then return true end
+	if aabb_blocked(cache, minx, miny, minz, maxx + pad, maxy, maxz) then return true end
+	if aabb_blocked(cache, minx, miny, minz - pad, maxx, maxy, maxz) then return true end
+	if aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz + pad) then return true end
+	return false
+end
+
+-- True when a padded box would catch a diagonal wall corner. Side scrapes
+-- stay allowed so a wide mob can still stand beside a wall or a step.
+local function box_clips_corner_at(cache, wx, stand_y, wz, cb)
+	local minx = wx + cb[1] - 0.04
+	local maxx = wx + cb[4] + 0.04
+	local minz = wz + cb[3] - 0.04
+	local maxz = wz + cb[6] + 0.04
+	local miny = stand_y + 0.04
+	local maxy = stand_y + (cb[5] - cb[2]) - 0.04
+	local ix = floor(wx + 0.5)
+	local iz = floor(wz + 0.5)
+	local y1 = floor(miny + 0.5)
+	local y2 = floor(maxy + 0.5)
+	local dx, dz, y, boxes, i, b
+	for dz = -1, 1, 2 do
+		for dx = -1, 1, 2 do
+			for y = y1, y2 do
+				boxes = collision_boxes(cache, ix + dx, y, iz + dz)
+				if boxes == false then return true end
+				if boxes then
+					for i = 1, #boxes do
+						b = boxes[i]
+						if boxes_overlap(
+							minx, miny, minz, maxx, maxy, maxz,
+							ix + dx + b[1], y + b[2], iz + dz + b[3],
+							ix + dx + b[4], y + b[5], iz + dz + b[6]
+						) then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- Place the mob collision box at cell xz with feet on stand_y.
 local function box_fits_at(cache, wx, stand_y, wz, cb)
 	local minx = wx + cb[1] + 0.02
@@ -369,7 +444,14 @@ local function box_fits_at(cache, wx, stand_y, wz, cb)
 	local maxz = wz + cb[6] - 0.02
 	local miny = stand_y + 0.04
 	local maxy = stand_y + (cb[5] - cb[2]) - 0.04
-	return not aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz)
+	if aabb_blocked(cache, minx, miny, minz, maxx, maxy, maxz) then
+		return false
+	end
+	-- The 0.02 shrink only lets a box slightly wider than 1 through a 1-wide gap.
+	if (cb[4] - cb[1]) > 1.0 or (cb[6] - cb[3]) > 1.0 then
+		return not box_squeezed_at(cache, wx, stand_y, wz, cb)
+	end
+	return true
 end
 
 -- Sweep the axis-aligned collision box along the travel direction.
@@ -720,6 +802,16 @@ local function find_path(self, start_pos, target_pos)
 							if used_door then
 								step_cost = step_cost + 1.6
 							end
+							-- Extra clearance cost is for mobs wider than one block.
+							-- Narrower mobs already fit doorways and 1-wide gaps.
+							if (cb[4] - cb[1]) > 1.0 or (cb[6] - cb[3]) > 1.0 then
+								if box_scrapes_at(cache, nx, nstand, nz, cb) then
+									step_cost = step_cost + 1.2
+								end
+								if box_clips_corner_at(cache, nx, nstand, nz, cb) then
+									step_cost = step_cost + 2.4
+								end
+							end
 							tentative = current.g + step_cost
 							if not gscore[nkey] or tentative < gscore[nkey] then
 								gscore[nkey] = tentative
@@ -748,9 +840,13 @@ local function advance_path(self, pos)
 	local path = self.pf_path
 	if not path then return end
 	local feet = feet_y(self, pos)
+	local cb = mob_metrics(self)
+	local half = math.max(cb[4] or 0.3, cb[6] or 0.3, -(cb[1] or -0.3), -(cb[3] or -0.3))
+	-- A mob wider than one block cannot always stand on the cell centre.
+	local reach_wp = half > 0.5 and 0.55 or 0.45
 	while self.pf_index <= #path do
 		local wp = path[self.pf_index]
-		if horiz_dist(pos, wp) < 0.45 and abs(feet - wp.stand_y) < 0.7 then
+		if horiz_dist(pos, wp) < reach_wp and abs(feet - wp.stand_y) < 0.7 then
 			self.pf_index = self.pf_index + 1
 		else
 			break
@@ -1136,16 +1232,46 @@ local function pathfind_step(self, dtime)
 	end
 end
 
-local function wrap_mob(def)
-	local original_on_step = def.on_step
+-- Skip flags live off the luaentity so they are not written into staticdata.
+local custom_skip = setmetatable({}, {__mode = "k"})
 
-	def.on_step = function(self, dtime, moveresult)
-		if moveresult then
-			set_grounded(self, moveresult.touching_ground)
+local function pf_do_custom(self, dtime, ...)
+	local orig = core.registered_entities[self.name]._pf_orig_do_custom
+	local custom = orig(self, dtime, ...)
+	if custom == false then
+		custom_skip[self] = true
+	else
+		custom_skip[self] = nil
+	end
+	return custom
+end
+
+local function pf_on_step(self, dtime, moveresult, ...)
+	custom_skip[self] = nil
+	if moveresult then
+		set_grounded(self, moveresult.touching_ground)
+	end
+	local orig = core.registered_entities[self.name]._pf_orig_on_step
+	local result = orig(self, dtime, moveresult, ...)
+	-- do_custom returning false skips the rest of mcl_mobs AI. Leave
+	-- that step alone so a ridden or scripted mob is not steered.
+	if custom_skip[self] then
+		custom_skip[self] = nil
+		if self.pf_path or (self.pathfinding_state and self.pathfinding_state ~= "") then
+			clear_path_state(self)
 		end
-		local result = original_on_step(self, dtime, moveresult)
+	else
 		pathfind_step(self, dtime)
-		return result
+	end
+	return result
+end
+
+local function wrap_mob(def)
+	def._pf_orig_on_step = def.on_step
+	def.on_step = pf_on_step
+	if def.do_custom then
+		def._pf_orig_do_custom = def.do_custom
+		def.do_custom = pf_do_custom
 	end
 end
 

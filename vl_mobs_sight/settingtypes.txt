@@ -1,0 +1,11 @@
+# Let VoxeLibre mobs see through glass and similar see-through blocks.
+vl_mobs_sight_enable (See through glass and similar blocks) bool true
+
+# Seconds a mob keeps chasing a target it can see but cannot physically reach through glass or a similar barrier.
+vl_mobs_sight_patience (Give-up time when blocked by glass) float 15 3 60
+
+# Extra node names that count as see-through, separated by commas.
+vl_mobs_sight_extra_nodes (Extra see-through nodes) string
+
+# Node names that stay opaque even if they would otherwise count as see-through, separated by commas.
+vl_mobs_sight_opaque_nodes (Nodes that stay opaque) string
